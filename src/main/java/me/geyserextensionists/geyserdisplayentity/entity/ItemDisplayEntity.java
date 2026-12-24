@@ -7,6 +7,7 @@ import me.geyserextensionists.geyserdisplayentity.util.DeltaUtils;
 import me.geyserextensionists.geyserdisplayentity.util.FileConfiguration;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
@@ -34,6 +35,9 @@ public class ItemDisplayEntity extends SlotDisplayEntity {
     private Byte color;
     private boolean custom = false;
     private boolean needHide = false;
+    private boolean wasForced = false;
+
+    private static final String FORCE_KEY = "chestpreview:bedrock_icon";
 
     public ItemDisplayEntity(EntitySpawnContext entitySpawnContext) {
         super(entitySpawnContext);
@@ -125,6 +129,16 @@ public class ItemDisplayEntity extends SlotDisplayEntity {
 
         boolean hidden = (hiddenByType && !custom) || forceHiddenCustomType || unmappedVanilla;
 
+        // A plugin can ask for a single display to be shown, whatever the hide options say
+        Vector3f forced = forcedRotation(data);
+        if (forced != null) {
+            hidden = false;
+            applyMappingTransform(forced, Vector3f.ZERO);
+        } else if (wasForced) {
+            applyMappingTransform(Vector3f.ZERO, Vector3f.ZERO);
+        }
+        wasForced = forced != null;
+
         if (cfg.isLogDisplays()) {
             GeyserDisplayEntity.getExtension().logger().info("ItemDisplay java=" + javaID
                     + " bedrock=" + item.getDefinition().getIdentifier()
@@ -150,6 +164,26 @@ public class ItemDisplayEntity extends SlotDisplayEntity {
         }
 
         updateMainHand(session);
+    }
+
+    /**
+     * The rotation in degrees ("x,y,z") from the {@link #FORCE_KEY} string a plugin stored in the item's
+     * persistent data container, or null when the item isn't marked.
+     */
+    static Vector3f forcedRotation(DataComponents data) {
+        if (data == null) return null;
+
+        NbtMap customData = data.get(DataComponentTypes.CUSTOM_DATA);
+        if (customData == null || !(customData.get("PublicBukkitValues") instanceof NbtMap values)) return null;
+        if (!(values.get(FORCE_KEY) instanceof String rotation)) return null;
+
+        String[] parts = rotation.split(",");
+        if (parts.length != 3) return Vector3f.ZERO;
+        try {
+            return Vector3f.from(Float.parseFloat(parts[0]), Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
+        } catch (NumberFormatException e) {
+            return Vector3f.ZERO;
+        }
     }
 
     private boolean applyLegacyModelData(ItemStack item, FileConfiguration mappingConfig) {
