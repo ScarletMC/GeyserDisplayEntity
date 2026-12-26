@@ -263,7 +263,9 @@ public class ItemDisplayEntity extends SlotDisplayEntity {
         ItemData helmet = ItemData.AIR; // TODO
         ItemData chest = item;
 
-        if (custom && (config == null || !config.getBoolean("hand"))) {
+        // Marked items always go to the hand: only there does an attachable follow the scale and rotation of the
+        // display, and the resource pack can show its flat icon (v.main_hand && owner is geyser:item_display)
+        if (custom && !wasForced && (config == null || !config.getBoolean("hand"))) {
             MobArmorEquipmentPacket armorEquipmentPacket = new MobArmorEquipmentPacket();
             armorEquipmentPacket.setRuntimeEntityId(geyserId);
             armorEquipmentPacket.setHelmet(helmet);
